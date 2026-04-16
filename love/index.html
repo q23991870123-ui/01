@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <title>星河予你</title>
+  <style>
+    :root {
+      --bg-gradient: linear-gradient(135deg, #1a1a2e 0%, #16213e 30%, #4a148c 70%, #880e4f 100%);
+      --accent-pink: #ff85a2;
+      --glass: rgba(255, 255, 255, 0.15);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    
+    html, body { 
+      width: 100%; height: 100%; margin: 0; overflow: hidden; 
+      background: var(--bg-gradient); background-size: 400% 400%;
+      animation: gradientBG 15s ease infinite;
+      display: flex; align-items: center; justify-content: center;
+      font-family: -apple-system, "SimHei", sans-serif;
+    }
+
+    /* 背景画布 */
+    #bgCanvas { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+    /* 特效画布（成功后） */
+    #effectCanvas { position: fixed; inset: 0; z-index: 99; pointer-events: none; }
+
+    @keyframes gradientBG {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .scene { width: 90%; max-width: 400px; z-index: 10; opacity: 0; animation: fadeIn 0.8s ease-out forwards; }
+
+    .card {
+      background: var(--glass); backdrop-filter: blur(25px); -webkit-backdrop-filter: blur(25px);
+      border: 1px solid rgba(255,255,255,0.3); border-radius: 30px;
+      padding: 30px 20px; text-align: center; box-shadow: 0 25px 50px rgba(0,0,0,0.4);
+    }
+
+    .img-container { width: 100%; height: 180px; display: flex; justify-content: center; align-items: center; margin-bottom: 20px; }
+    .img-container img { height: 100%; border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.2); transition: all 0.5s ease; }
+
+    .title { font-size: 26px; color: #fff; margin-bottom: 10px; text-shadow: 0 0 15px rgba(255,255,255,0.6); font-weight: bold; }
+    .subtitle { font-size: 16px; color: rgba(255,255,255,0.8); margin-bottom: 30px; letter-spacing: 1px; }
+
+    .btn-group { display: flex; flex-direction: column; align-items: center; gap: 20px; position: relative; min-height: 120px; }
+    @media (min-width: 480px) { .btn-group { flex-direction: row; justify-content: center; } }
+
+    .btn {
+      padding: 12px 35px; border-radius: 50px; border: none; font-size: 16px; font-weight: 600;
+      cursor: pointer; transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.3s;
+      user-select: none; white-space: nowrap; box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    }
+
+    #agreeBtn { background: linear-gradient(45deg, #ff758c, #ff7eb3); color: white; z-index: 5; }
+    #hesitateBtn { background: rgba(255, 255, 255, 0.2); color: white; border: 1px solid rgba(255, 255, 255, 0.4); z-index: 4; }
+
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      opacity: 0; pointer-events: none; transition: opacity 1s cubic-bezier(0.4, 0, 0.2, 1); z-index: 100;
+    }
+    .overlay.active { opacity: 1; pointer-events: auto; }
+    .final-img { width: 220px; border-radius: 20px; margin-bottom: 30px; transform: scale(0.5); transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+    .overlay.active .final-img { transform: scale(1); }
+    .message { color: white; font-size: 24px; text-align: center; line-height: 1.8; padding: 0 20px; text-shadow: 0 0 10px rgba(255,117,140,0.8); }
+
+    @keyframes fadeIn { to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body>
+  <canvas id="bgCanvas"></canvas>
+  <canvas id="effectCanvas"></canvas>
+
+  <main class="scene">
+    <div class="card">
+      <div class="img-container">
+        <img id="mainImage" src="03.png" alt="cat">
+      </div>
+      <h1 class="title">星河万顷，你是归途</h1>
+      <p class="subtitle">小可爱，你愿意和我在一起吗？</p>
+      
+      <div class="btn-group">
+        <button class="btn" id="agreeBtn">当然可以 ❤</button>
+        <button class="btn" id="hesitateBtn">再想想...</button>
+      </div>
+    </div>
+  </main>
+
+  <div class="overlay" id="overlay">
+    <img class="final-img" src="02.png" alt="happy cat">
+    <div class="message" id="message"></div>
+  </div>
+
+  <script>
+    /** 背景星空 & 流星系统 **/
+    const bgCanvas = document.getElementById('bgCanvas');
+    const ctx = bgCanvas.getContext('2d');
+    let stars = [], meteors = [];
+
+    function resize() {
+      bgCanvas.width = window.innerWidth;
+      bgCanvas.height = window.innerHeight;
+      stars = [];
+      for (let i = 0; i < 150; i++) {
+        stars.push({
+          x: Math.random() * bgCanvas.width,
+          y: Math.random() * bgCanvas.height,
+          size: Math.random() * 1.5,
+          opacity: Math.random(),
+          speed: Math.random() * 0.02 + 0.005
+        });
+      }
+    }
+
+    function createMeteor() {
+      if (Math.random() > 0.98) {
+        meteors.push({
+          x: Math.random() * bgCanvas.width,
+          y: Math.random() * bgCanvas.height * 0.5,
+          len: Math.random() * 80 + 50,
+          v: Math.random() * 10 + 5
+        });
+      }
+    }
+
+    function drawBg() {
+      ctx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+      // 画星
+      stars.forEach(s => {
+        s.opacity += s.speed;
+        if (s.opacity > 1 || s.opacity < 0) s.speed = -s.speed;
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.abs(s.opacity)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      // 画流星
+      createMeteor();
+      meteors.forEach((m, i) => {
+        m.x += m.v; m.y += m.v * 0.5;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(m.x - m.len, m.y - m.len * 0.5);
+        ctx.stroke();
+        if (m.x > bgCanvas.width + 100) meteors.splice(i, 1);
+      });
+      requestAnimationFrame(drawBg);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+    drawBg();
+
+    /** 核心逻辑 **/
+    const mainImage = document.getElementById('mainImage');
+    const agreeBtn = document.getElementById('agreeBtn');
+    const hesitateBtn = document.getElementById('hesitateBtn');
+    const overlay = document.getElementById('overlay');
+    const message = document.getElementById('message');
+    let agreeScale = 1, hesitateScale = 1, hesitateCount = 0;
+
+    hesitateBtn.addEventListener('click', () => {
+      hesitateCount++;
+      if (hesitateCount >= 2) mainImage.src = "01.png";
+      
+      agreeScale += 0.4;
+      hesitateScale -= 0.15;
+      const x = (Math.random() - 0.5) * 220;
+      const y = (Math.random() - 0.5) * 180;
+      const rotate = (Math.random() - 0.5) * 60;
+      
+      hesitateBtn.style.transform = `translate(${x}px, ${y}px) scale(${hesitateScale}) rotate(${rotate}deg)`;
+      agreeBtn.style.transform = `scale(${agreeScale})`;
+      
+      if (hesitateScale <= 0.2) {
+        hesitateBtn.style.opacity = '0';
+        setTimeout(() => hesitateBtn.style.pointerEvents = 'none', 300);
+      }
+    });
+
+    /** 成功特效系统 (烟花、爱心、鲜花) **/
+    const effCanvas = document.getElementById('effectCanvas');
+    const ectx = effCanvas.getContext('2d');
+    let particles = [];
+    const colors = ['#ff758c', '#ff7eb3', '#fce38a', '#95e1d3', '#eaffd0', '#ff85a2'];
+
+    class Particle {
+      constructor(x, y, type) {
+        this.x = x; this.y = y; this.type = type; // 'firework', 'heart', 'flower'
+        this.vx = (Math.random() - 0.5) * 10;
+        this.vy = (Math.random() - 0.5) * 10;
+        this.alpha = 1;
+        this.color = colors[Math.floor(Math.random() * colors.length)];
+        this.size = Math.random() * 5 + 5;
+      }
+      draw() {
+        ectx.save();
+        ectx.globalAlpha = this.alpha;
+        ectx.fillStyle = this.color;
+        if (this.type === 'heart') {
+          ectx.font = `${this.size * 2}px serif`;
+          ectx.fillText('❤', this.x, this.y);
+        } else if (this.type === 'flower') {
+          ectx.font = `${this.size * 2}px serif`;
+          ectx.fillText('🌸', this.x, this.y);
+        } else {
+          ectx.beginPath();
+          ectx.arc(this.x, this.y, this.size / 2, 0, Math.PI * 2);
+          ectx.fill();
+        }
+        ectx.restore();
+      }
+      update() {
+        this.x += this.vx; this.y += this.vy;
+        this.vy += 0.1; // 重力
+        this.alpha -= 0.01;
+      }
+    }
+
+    function fireworkBurst() {
+      effCanvas.width = window.innerWidth;
+      effCanvas.height = window.innerHeight;
+      function loop() {
+        ectx.clearRect(0, 0, effCanvas.width, effCanvas.height);
+        if (Math.random() > 0.9) { // 持续随机绽放
+          const rx = Math.random() * effCanvas.width;
+          const ry = Math.random() * effCanvas.height * 0.7;
+          for(let i=0; i<30; i++) particles.push(new Particle(rx, ry, 'firework'));
+          for(let i=0; i<5; i++) particles.push(new Particle(rx, ry, Math.random() > 0.5 ? 'heart' : 'flower'));
+        }
+        particles.forEach((p, i) => {
+          p.update(); p.draw();
+          if (p.alpha <= 0) particles.splice(i, 1);
+        });
+        requestAnimationFrame(loop);
+      }
+      loop();
+    }
+
+    agreeBtn.addEventListener('click', () => {
+      overlay.classList.add('active');
+      typeWriter("往后余生，风雪是你，\n平淡是你，清贫也是你，\n荣华是你，心底温柔是你，\n目光所至，也是你 ❤");
+      fireworkBurst();
+    });
+
+    function typeWriter(text) {
+      let i = 0;
+      message.innerText = "";
+      const timer = setInterval(() => {
+        if (i < text.length) {
+          message.innerText += text.charAt(i);
+          i++;
+        } else { clearInterval(timer); }
+      }, 100);
+    }
+  </script>
+</body>
+</html>
